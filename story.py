@@ -5,7 +5,7 @@ from pathlib import Path
 
 key = os.environ["GEMINI_API_KEY"]
 
-model = "gemini-2.5-flash-lite"
+model = "gemini-3.5-flash-lite"
 
 prompt = """
 คุณคือนักเขียนนิทานของ AI STORY FACTORY
