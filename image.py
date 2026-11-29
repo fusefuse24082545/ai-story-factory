@@ -16,7 +16,11 @@ pipe = StableDiffusionPipeline.from_pretrained(
 
 pipe.scheduler = DPMSolverMultistepScheduler.from_config(
     pipe.scheduler.config,
+    algorithm_type="dpmsolver++",
+    solver_order=2,
+    final_sigmas_type="zero",
     use_karras_sigmas=True
+)
 )
 
 pipe = pipe.to("cpu")
