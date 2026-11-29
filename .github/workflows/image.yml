@@ -9,7 +9,7 @@ permissions:
 jobs:
   generate-image:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -20,9 +20,18 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install PyTorch CPU
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install AI Libraries
+        run: |
+          pip install diffusers transformers accelerate safetensors pillow
+
       - name: Generate 3D Image
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OMP_NUM_THREADS: 2
+          MKL_NUM_THREADS: 2
         run: python image.py
 
       - name: Save Image
@@ -31,3 +40,4 @@ jobs:
           name: AI-Image
           path: output/
           retention-days: 7
+          if-no-files-found: error
