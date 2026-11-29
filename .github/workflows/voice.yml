@@ -20,24 +20,43 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install FFmpeg and Fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fontconfig
+          mkdir -p ~/.local/share/fonts
+          curl -fL --retry 3 https://raw.githubusercontent.com/google/fonts/main/ofl/kanit/Kanit-ExtraBold.ttf -o ~/.local/share/fonts/Kanit-ExtraBold.ttf
+          fc-cache -f
+          fc-list | grep -i Kanit
+
+      - name: Install Libraries
+        run: pip install edge-tts pythainlp
+
       - name: Research Topic
         run: python research.py
 
       - name: Generate Script
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python story.py
-
-      - name: Install Voice Library
-        run: pip install edge-tts
+        run: |
+          for delay in 0 30 60 120; do
+            sleep "$delay"
+            if python story.py; then
+              exit 0
+            fi
+          done
+          exit 1
 
       - name: Generate Thai Narration
         run: python -u voice.py
 
-      - name: Save Voice Files
+      - name: Generate Thai Subtitles
+        run: python -u subtitle.py
+
+      - name: Save Files
         uses: actions/upload-artifact@v4
         with:
-          name: STORY60-Voice
+          name: STORY60-Voice-Subtitle
           path: output/
           retention-days: 7
           if-no-files-found: error
