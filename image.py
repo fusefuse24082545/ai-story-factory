@@ -1,68 +1,68 @@
 import torch
+from pathlib import Path
 from diffusers import StableDiffusionPipeline
 from diffusers import DPMSolverMultistepScheduler
-from pathlib import Path
 
 torch.set_num_threads(2)
 
 Path("output").mkdir(exist_ok=True)
 
-print("Loading AI model...")
+print("Loading DreamShaper 8...")
 
 pipe = StableDiffusionPipeline.from_pretrained(
-    "stable-diffusion-v1-5/stable-diffusion-v1-5",
+    "Lykon/dreamshaper-8",
     torch_dtype=torch.float32
 )
 
 pipe.scheduler = DPMSolverMultistepScheduler.from_config(
-    pipe.scheduler.config
+    pipe.scheduler.config,
+    use_karras_sigmas=True
 )
 
 pipe = pipe.to("cpu")
 pipe.enable_attention_slicing()
 
 prompt = """
-A beautiful cinematic 3D animated movie still,
+(masterpiece, best quality),
+3D animated movie still,
+wide shot, full body, centered composition,
 one adorable baby squirrel,
-soft fluffy warm brown fur,
-large expressive round eyes,
-small rounded ears,
-wearing a simple red scarf,
-holding a glowing golden seed,
-standing in an enchanted forest,
-full body visible,
-centered composition,
-soft golden sunlight,
-beautiful green plants,
-soft shadows,
+fluffy brown fur, cream belly,
+big expressive eyes, red scarf,
+holding a small glowing golden seed,
+standing in a magical enchanted forest,
+beautiful flowers and mushrooms,
+soft cinematic lighting,
+warm golden sunlight,
+volumetric lighting,
 smooth 3D cartoon rendering,
-warm natural colors,
-heartwarming atmosphere,
-professional animated film quality
+beautiful fantasy environment,
+heartwarming atmosphere
 """
 
 negative_prompt = """
-ugly, scary, horror, realistic photograph,
-deformed face, distorted eyes,
+worst quality, low quality,
+cropped, out of frame, close-up,
+deformed, ugly, scary,
 bad anatomy, extra limbs,
-duplicate character, cropped body,
-oversaturated colors, harsh lighting,
-blurry, noise, low quality,
+duplicate animals, mutated hands,
+distorted face, realistic photograph,
+oversaturated, blurry,
 text, watermark, logo
 """
 
 generator = torch.Generator(
     device="cpu"
-).manual_seed(2026)
+).manual_seed(42)
 
-print("Generating high quality image...")
+print("Generating cinematic cartoon...")
 
 image = pipe(
     prompt=prompt,
     negative_prompt=negative_prompt,
-    width=432,
-    height=768,
-    num_inference_steps=30,
+    width=504,
+    height=896,
+    num_inference_steps=28,
     guidance_scale=7.0,
     generator=generator
 ).images[0]
