@@ -1,0 +1,43 @@
+name: STORY 60 Voice Factory
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Research Topic
+        run: python research.py
+
+      - name: Generate Script
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python story.py
+
+      - name: Install Voice Library
+        run: pip install edge-tts
+
+      - name: Generate Thai Narration
+        run: python -u voice.py
+
+      - name: Save Voice Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: STORY60-Voice
+          path: output/
+          retention-days: 7
+          if-no-files-found: error
