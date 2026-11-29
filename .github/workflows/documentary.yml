@@ -1,13 +1,18 @@
-name: STORY 60 Full Video Factory V3
+
+name: STORY 60 Master Factory V4
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: story60-master-factory
+  cancel-in-progress: false
 
 jobs:
-  create-documentary:
+  production:
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -17,20 +22,23 @@ jobs:
       HF_HUB_DISABLE_TELEMETRY: "1"
 
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg and fonts tools
+      - name: Install system packages
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fontconfig curl
 
-      - name: Install Kanit fonts
+      - name: Install Kanit Thai fonts
         run: |
           mkdir -p ~/.local/share/fonts
 
@@ -43,20 +51,52 @@ jobs:
             -o ~/.local/share/fonts/Kanit-Bold.ttf
 
           fc-cache -f
-
           fc-match "Kanit"
           fc-match "Kanit:style=Bold"
 
       - name: Install PyTorch CPU
         run: |
           python -m pip install --upgrade pip
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-      - name: Install AI packages
+          pip install torch torchvision \
+            --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install production libraries
         run: |
-          pip install diffusers transformers accelerate
-          pip install safetensors peft pillow
+          pip install numpy pillow
+          pip install diffusers transformers
+          pip install accelerate safetensors peft
           pip install edge-tts pythainlp
+
+      - name: Verify production files
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          files = [
+              "research.py",
+              "story.py",
+              "voice.py",
+              "subtitle.py",
+              "image.py",
+              "music.py",
+              "video.py",
+              "quality.py",
+              "memory.py",
+              "history.json",
+              "logo.png"
+          ]
+
+          for file in files:
+              assert Path(file).is_file(), f"Missing: {file}"
+              print("FOUND:", file)
+
+          assert os.environ.get("GEMINI_API_KEY"), \
+              "Missing GEMINI_API_KEY"
+
+          print("PRODUCTION ENVIRONMENT READY")
+          PY
 
       - name: Prepare output folders
         run: |
@@ -64,65 +104,86 @@ jobs:
           mkdir -p output/images
           mkdir -p output/clips
 
-      - name: Research documentary topic
-        run: python research.py
+      - name: Research and prevent duplicate stories
+        run: |
+          for attempt in 1 2 3; do
 
-      - name: Generate documentary script V2
-        run: python story.py
+            echo "Topic attempt $attempt of 3"
 
-      - name: Generate documentary voice V2
+            python research.py
+            python story.py
+
+            if python memory.py check; then
+
+              echo "New topic approved"
+              exit 0
+
+            else
+
+              result=$?
+
+              if [ "$result" -ne 2 ]; then
+                exit "$result"
+              fi
+
+              echo "Duplicate topic detected"
+
+            fi
+
+          done
+
+          echo "Unable to find a new topic"
+          exit 1
+
+      - name: Generate Thai narration
         run: python voice.py
 
-      - name: Generate Thai subtitles V2
+      - name: Generate Thai subtitles
         run: python subtitle.py
 
-      - name: Generate Cinematic Images LCM
+      - name: Generate Cinematic LCM images
         run: python image.py
 
-      - name: Render Full HD Documentary
+      - name: Generate cinematic music
+        run: python music.py
+
+      - name: Render Full HD documentary
         run: python video.py
 
-      - name: Verify final video
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          video = Path("output/STORY60.mp4")
-
-          assert video.is_file()
-          assert video.stat().st_size > 0
-
-          report = json.loads(
-              Path("output/video_report.json")
-              .read_text(encoding="utf-8")
-          )
-
-          assert report["duration"] <= 60
-          assert report["scenes"] == 8
-
-          print("VIDEO VERIFIED")
-          print(json.dumps(
-              report,
-              ensure_ascii=False,
-              indent=2
-          ))
-          PY
-
-          ffprobe -v error \
-            -show_entries stream=codec_name,width,height,r_frame_rate \
-            -show_entries format=duration \
-            -of json output/STORY60.mp4
+      - name: Quality Control
+        run: python quality.py
 
       - name: Upload Final Video
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: STORY60-Final-Video
           path: output/STORY60.mp4
           retention-days: 7
+          if-no-files-found: error
 
-      - name: Upload Documentary Assets
+      - name: Save story to memory
+        run: python memory.py save
+
+      - name: Update history database
+        run: |
+          git config user.name "STORY60 Factory"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add history.json
+
+          if git diff --cached --quiet; then
+
+            echo "No history changes"
+
+          else
+
+            git commit -m "Update STORY60 production history"
+            git pull --rebase origin main
+            git push origin HEAD:main
+
+          fi
+
+      - name: Upload Production Files
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -132,5 +193,19 @@ jobs:
             output/subtitles.ass
             output/audio/
             output/images/
+            output/music.wav
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Production Summary
+        if: success()
+        run: |
+          echo "=================================="
+          echo "STORY 60 MASTER FACTORY V4"
+          echo "PRODUCTION COMPLETED"
+          echo "=================================="
+
+          cat output/video_report.json
+          cat output/quality_report.json
+
+          echo "Awaiting human review"
