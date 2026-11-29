@@ -1,4 +1,5 @@
-name: STORY 60 Documentary Factory
+
+name: STORY 60 Documentary Factory V2
 
 on:
   workflow_dispatch:
@@ -9,7 +10,12 @@ permissions:
 jobs:
   create-documentary:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
 
     steps:
       - name: Checkout repository
@@ -18,35 +24,100 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.11"
 
-      - name: Research Documentary Topic
-        run: python research.py
-
-      - name: Generate Documentary Script
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python story.py
-
-      - name: Check Python Syntax
-        run: python -m py_compile image.py
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
       - name: Install PyTorch CPU
         run: |
+          python -m pip install --upgrade pip
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-      - name: Install AI Libraries
+      - name: Install AI packages
         run: |
-          pip install diffusers transformers accelerate safetensors pillow
+          pip install diffusers transformers accelerate
+          pip install safetensors peft pillow
+          pip install edge-tts pythainlp
 
-      - name: Generate Cinematic Images
-        run: python -u image.py
+      - name: Check environment
+        run: |
+          python --version
+          ffmpeg -version
+          free -h
+          nproc
+          df -h
+
+      - name: Prepare output folders
+        run: |
+          mkdir -p output/audio
+          mkdir -p output/images
+
+      - name: Research documentary topic
+        run: python research.py
+
+      - name: Generate documentary script V2
+        run: python story.py
+
+      - name: Generate documentary voice V2
+        run: python voice.py
+
+      - name: Generate Thai subtitles V2
+        run: python subtitle.py
+
+      - name: Generate Cinematic Images LCM
+        run: python image.py
+
+      - name: Verify documentary files
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          output = Path("output")
+
+          story = json.loads(
+              (output / "story.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          timeline = json.loads(
+              (output / "timeline.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          assert len(story["scenes"]) == 8
+          assert timeline["within_target"]
+
+          for number in range(1, 9):
+              audio = output / "audio" / f"scene_{number:02d}.mp3"
+              image = output / "images" / f"scene_{number:02d}.png"
+
+              assert audio.is_file() and audio.stat().st_size > 0, audio
+              assert image.is_file() and image.stat().st_size > 0, image
+
+          assert (output / "subtitles.ass").is_file()
+          assert (output / "image_report.json").is_file()
+
+          print("All documentary files verified!")
+          print("Title:", story["title"])
+          print("Duration:", timeline["final_duration"])
+          PY
+
+      - name: Show generation reports
+        run: |
+          cat output/timeline.json
+          cat output/image_report.json
 
       - name: Save Documentary Files
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: STORY60-Documentary
+          name: STORY60-Documentary-V2
           path: output/
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: warn
